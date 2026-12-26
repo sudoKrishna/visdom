@@ -100,6 +100,13 @@ export function makeComparator(accessor, direction) {
   };
 }
 
+function ownField(values, key) {
+  // Experiment fields are JSON keys, not inherited object properties.
+  return values && Object.prototype.hasOwnProperty.call(values, key)
+    ? values[key]
+    : undefined;
+}
+
 export function buildColumns(paramKeys, metricKeys, tagKeys) {
   const columns = [];
   (paramKeys || []).forEach((key) => {
@@ -107,7 +114,7 @@ export function buildColumns(paramKeys, metricKeys, tagKeys) {
       id: 'param:' + key,
       label: key,
       group: 'param',
-      accessor: (record) => (record.params ? record.params[key] : undefined),
+      accessor: (record) => ownField(record.params, key),
     });
   });
   (metricKeys || []).forEach((key) => {
@@ -116,7 +123,7 @@ export function buildColumns(paramKeys, metricKeys, tagKeys) {
       label: key,
       group: 'metric',
       metricKey: key,
-      accessor: (record) => (record.metrics ? record.metrics[key] : undefined),
+      accessor: (record) => ownField(record.metrics, key),
     });
   });
   (tagKeys || []).forEach((key) => {
@@ -124,7 +131,7 @@ export function buildColumns(paramKeys, metricKeys, tagKeys) {
       id: 'tag:' + key,
       label: key,
       group: 'tag',
-      accessor: (record) => (record.tags ? record.tags[key] : undefined),
+      accessor: (record) => ownField(record.tags, key),
     });
   });
   return columns;

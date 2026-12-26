@@ -73,3 +73,63 @@ test.describe('HParams Pane', () => {
     await expect(shown).toHaveText('showing 2 of 5 runs');
   });
 });
+
+test('missing experiment fields ignore inherited object properties', async ({
+  page,
+  request,
+}) => {
+  const eid = 'hparams-own-fields-' + Date.now();
+  const present = eid + '-present';
+  const missing = eid + '-missing';
+  const post = async (route, data) => {
+    const response = await request.post(route, { data });
+    expect(response.ok()).toBeTruthy();
+  };
+
+  try {
+    await post('/experiments/log', {
+      eid: present,
+      params: { constructor: 42 },
+      tags: { ['__proto__']: 'run-tag' },
+    });
+    await post('/experiments/log', {
+      eid: present,
+      action: 'metrics',
+      metrics: { toString: 0.5 },
+    });
+    await post('/experiments/log', { eid: missing });
+    await post('/experiments/hparams', {
+      eid,
+      env_ids: [present, missing],
+    });
+    await page.goto('/env/' + eid);
+    await expect(page.locator('.content-hparams')).toBeVisible();
+
+    const row = (id) =>
+      page.locator('.hparams-row').filter({
+        has: page.getByLabel('Select ' + id, { exact: true }),
+      });
+    const presentCells = row(present).locator('td');
+    const missingCells = row(missing).locator('td');
+    await expect(presentCells).toHaveText(['', '42', '0.5', 'run-tag']);
+    await expect(missingCells).toHaveText(['', '—', '—', '—']);
+
+    for (const field of ['constructor', 'toString', '__proto__']) {
+      const filter = page.locator('.hparams-filter-row').filter({
+        has: page.getByText(field, { exact: true }),
+      });
+      await expect(filter.getByText('include missing (1)')).toBeVisible();
+    }
+
+    const constructorFilter = page.locator('.hparams-filter-row').filter({
+      has: page.getByText('constructor', { exact: true }),
+    });
+    await constructorFilter.getByLabel('include missing (1)').uncheck();
+    await expect(row(missing)).toHaveCount(0);
+    await expect(row(present)).toBeVisible();
+  } finally {
+    for (const env of [eid, present, missing]) {
+      await request.post('/delete_env', { data: { eid: env } });
+    }
+  }
+});
